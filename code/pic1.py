@@ -137,26 +137,33 @@ def create_research_plot(data):
 
     # 设置坐标轴范围和刻度
     ax.set_xlim(0, 3600)  # x轴：0-3600
-    margin = (data_max - data_min) * 0.1  # 10%边距
-    ax.set_ylim(data_min - margin, data_max + margin)
+    ax.set_ylim(-90, 90)  # y轴：-80到80
 
     # 设置x轴刻度为1000、2000、3000、3600
     ax.set_xticks([0, 1000, 2000, 3000, 3600])
 
-    # 添加统计信息标记线
-    # 最大值标记线
-    ax.axhline(y=data_max, color='red', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_max, f'最大值: {data_max:.0f} ns', fontsize=5, color='red',
-            verticalalignment='bottom')
+    # 添加统计信息标记点
+    # 找到最大值和最小值的位置
+    max_idx = np.argmax(plot_data)
+    min_idx = np.argmin(plot_data)
 
-    # 最小值标记线
-    ax.axhline(y=data_min, color='blue', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_min, f'最小值: {data_min:.0f} ns', fontsize=5, color='blue',
-            verticalalignment='top')
+    # 标记最大值点
+    ax.plot(max_idx + 1, data_max, marker='o', markersize=2, color='#EDB120',
+            markeredgecolor='black', markeredgewidth=0.5, linestyle='', label='最大值')
+    ax.text(max_idx + 1, data_max, f'{data_max:.0f} ns', fontsize=5, color='#EDB120',
+            horizontalalignment='left', verticalalignment='bottom')
 
-    # 设置图例 - 显示"测试数据"，带0.5磅细线边框
-    legend = ax.legend(loc='upper right', fontsize=6,
-                      frameon=True, fancybox=False, shadow=False)
+    # 标记最小值点
+    ax.plot(min_idx + 1, data_min, marker='o', markersize=2, color='#000000',
+            markeredgecolor='gray', markeredgewidth=0.5, linestyle='', label='最小值')
+    ax.text(min_idx + 1, data_min, f'{data_min:.0f} ns', fontsize=5, color='#000000',
+            horizontalalignment='left', verticalalignment='top')
+
+  
+    # 设置图例 - 横向摆放在右下角，更紧凑
+    legend = ax.legend(loc='lower right', fontsize=5, ncol=4,
+                      frameon=True, fancybox=False, shadow=False,
+                      borderpad=0.4, labelspacing=0.3, columnspacing=0.5)
     # 设置图例边框为0.5磅细线（0.5磅 = 0.176mm ≈ 0.18像素）
     frame = legend.get_frame()
     frame.set_linewidth(0.5)

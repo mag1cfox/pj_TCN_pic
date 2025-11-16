@@ -39,12 +39,12 @@ rcParams['axes.spines.right'] = False
 rcParams['axes.spines.bottom'] = True
 rcParams['axes.spines.left'] = True
 
-def read_csv_data():
+def read_source_data():
     """
-    读取pic6_data.csv文件并扩展到3600个数据点
+    读取pic/pic6/pic5_data.csv文件中的时间误差数据
     返回数据列表
     """
-    csv_path = '../pic/pic6/pic6_data.csv'
+    csv_path = '../pic/pic6/pic5_data.csv'
 
     try:
         with open(csv_path, 'r', encoding='utf-8-sig') as file:
@@ -56,31 +56,23 @@ def read_csv_data():
             return []
 
         # 跳过标题行，提取数据
-        original_data = []
-        for row in rows[1:]:
+        data = []
+        for i, row in enumerate(rows[1:], 1):  # 从第2行开始，i为行号
             if row and row[0].strip():  # 确保不是空行
                 try:
                     value = float(row[0])
-                    original_data.append(value)
+                    data.append(value)
+
+                    # 只提取前3600个数据点
+                    if len(data) >= 3600:
+                        print(f"已达到3600个数据点，停止读取")
+                        break
                 except ValueError:
                     print(f"警告：无法转换数据 '{row[0]}' 为数字，跳过")
                     continue
 
-        print(f"成功读取 {len(original_data)} 个原始数据点")
-
-        # 扩展数据到3600个数据点（通过重复现有数据）
-        target_length = 3600
-        extended_data = []
-
-        while len(extended_data) < target_length:
-            remaining = target_length - len(extended_data)
-            if remaining >= len(original_data):
-                extended_data.extend(original_data)
-            else:
-                extended_data.extend(original_data[:remaining])
-
-        print(f"扩展数据到 {len(extended_data)} 个数据点")
-        return extended_data
+        print(f"成功读取 {len(data)} 个时间误差数据点（限制前3600个）")
+        return data
 
     except FileNotFoundError:
         print(f"错误：找不到文件 {csv_path}")
@@ -89,91 +81,221 @@ def read_csv_data():
         print(f"读取文件时发生错误：{e}")
         return []
 
-def create_research_plot(data):
+def calculate_allan_variance(data, taus, sample_rate=1.0):
     """
-    创建符合学术论文标准的折线图
-    按照pic.txt要求：紧凑、匀称、6号字体、无网格线
+    计算艾伦方差(Allan Variance)
+
+    参数：
+    data: 时间序列数据（纳秒单位）
+    taus: 平均时间数组（采样点数）
+    sample_rate: 采样率（Hz），默认1Hz
+
+    返回：
+    allan_variances: 艾伦方差（Allan Variance，AVAR）
     """
-    if not data:
-        print("没有数据可以绘图")
+    if len(data) == 0:
+        return np.array([])
+
+    # 将纳秒转换为秒
+    data_array = np.array(data) * 1e-9  # ns -> s
+    allan_variances = []
+
+    for tau in taus:
+        if tau <= 0:
+            allan_variances.append(np.nan)
+            continue
+
+        # 确保有足够的簇进行双样本方差计算
+        max_clusters = len(data_array) // tau
+        if max_clusters < 2:
+            allan_variances.append(np.nan)
+            continue
+
+        # 创建簇 - 使用前 max_clusters * tau 个数据点
+        usable_data = data_array[:max_clusters * tau]
+        clusters = usable_data.reshape(max_clusters, tau)
+
+        # 计算每个簇的平均值（时间平均）
+        cluster_means = np.mean(clusters, axis=1)
+
+        # Allan方差的双样本计算方法
+        # σ²(τ) = 1/2 * ⟨(x̄ₖ₊₁ - x̄ₖ)²⟩
+        diffs = cluster_means[1:] - cluster_means[:-1]
+
+        # 计算Allan方差
+        allan_variance = 0.5 * np.mean(diffs**2)
+        allan_variances.append(allan_variance)
+
+    return np.array(allan_variances)
+
+def save_allan_variance_to_csv(taus, variances):
+    """
+    将艾伦方差数据保存到CSV文件
+    与pic2.py保持一致，保存到ADEV.csv
+    """
+    try:
+        # 确保输出目录存在
+        output_dir = '../pic/pic6'
+        os.makedirs(output_dir, exist_ok=True)
+
+        # CSV文件路径 - 与pic2.py保持一致
+        csv_path = os.path.join(output_dir, 'ADEV.csv')
+
+        # 准备数据
+        data_to_save = []
+        data_to_save.append(['Tau(s)', 'Allan_Variance(s^2)', 'Allan_Deviation(s)'])  # 标题行
+
+        for i, (tau, var) in enumerate(zip(taus, variances)):
+            # 计算艾伦标准差（Allan Deviation, ADEV）
+            adev = np.sqrt(var)
+            data_to_save.append([tau, var, adev])
+
+        # 写入CSV文件
+        with open(csv_path, 'w', newline='', encoding='utf-8-sig') as file:
+            writer = csv.writer(file)
+            writer.writerows(data_to_save)
+
+        print(f"艾伦方差数据已保存到: {csv_path}")
+        print(f"包含 {len(taus)} 个数据点")
+        print("列格式: Tau(s), Allan_Variance(s^2), Allan_Deviation(s)")
+
+    except Exception as e:
+        print(f"保存CSV文件时发生错误: {e}")
+
+def read_adev_data():
+    """
+    读取ADEV.csv文件中的Allan Deviation数据
+    与pic2.py保持一致
+    """
+    csv_path = '../pic/pic6/ADEV.csv'
+
+    try:
+        with open(csv_path, 'r', encoding='utf-8-sig') as file:
+            reader = csv.reader(file)
+            rows = list(reader)
+
+        if len(rows) <= 1:
+            print("错误：CSV文件没有数据行")
+            return [], []
+
+        # 跳过标题行，提取数据
+        taus = []
+        adevs = []
+
+        for row in rows[1:]:
+            if row and len(row) >= 3:  # 确保至少有3列数据
+                try:
+                    tau = float(row[0])
+                    adev = float(row[2])  # 第3列是Allan_Deviation
+                    taus.append(tau)
+                    adevs.append(adev)
+                except ValueError:
+                    print(f"警告：无法转换数据 '{row}' 为数字，跳过")
+                    continue
+
+        print(f"成功读取 {len(taus)} 个Allan Deviation数据点")
+        return taus, adevs
+
+    except FileNotFoundError:
+        print(f"错误：找不到文件 {csv_path}")
+        print("请先运行程序生成ADEV.csv文件")
+        return [], []
+    except Exception as e:
+        print(f"读取文件时发生错误：{e}")
+        return [], []
+
+def create_adev_plot(taus, adevs):
+    """
+    创建ADEV图表
+    参考pic2.py的艾伦方差分析图表风格
+    """
+    if not taus or not adevs:
+        print("没有数据可以绘制图表")
         return
 
-    # 限制前3600个数据点
-    plot_data = data[:3600]
-    x_values = list(range(1, len(plot_data) + 1))  # x轴：1-3600
+    print(f"绘制ADEV图表，使用 {len(taus)} 个数据点")
 
-    print(f"绘制前 {len(plot_data)} 个数据点")
+    # 转换为numpy数组
+    valid_taus = np.array(taus)
+    valid_adevs = np.array(adevs)
 
-    # 计算统计信息
-    data_min = min(plot_data)
-    data_max = max(plot_data)
-    data_mean = np.mean(plot_data)
-    data_std = np.std(plot_data)
+    print(f"有效数据点数: {len(valid_adevs)}")
 
-    print(f"数据范围: {data_min:.2f} 到 {data_max:.2f}")
-    print(f"平均值: {data_mean:.2f}")
-
-    # 创建图形 - 控制宽度不超过8cm（约3.15英寸），使用紧凑布局
+    # 创建对数坐标图形 - 控制宽度不超过8cm
     fig_width_cm = 8  # 8cm宽度
     fig_width_in = fig_width_cm / 2.54  # 转换为英寸
     fig_height_in = fig_width_in * 0.6  # 高度按比例调整
 
     fig, ax = plt.subplots(1, 1, figsize=(fig_width_in, fig_height_in))
 
-    # 绘制折线图 - 使用指定的颜色
-    ax.plot(x_values, plot_data,
-            color='#0293D9',  # 新的蓝色
-            linewidth=0.8,  # 约0.2mm
-            solid_capstyle='round',
-            solid_joinstyle='round',
-            label='测试数据')  # 图例标签
+    # 绘制ADEV图表（对数坐标）
+    ax.loglog(valid_taus, valid_adevs,
+              color='#0293D9',  # 新的蓝色
+              linewidth=0.8,  # 约0.2mm
+              solid_capstyle='round',
+              solid_joinstyle='round',
+              marker='o', markersize=3,
+              label='ADEV')  # 图例标签
 
-    # 设置标签（去掉标题，按要求图的题目置于图的下方）
-    ax.set_xlabel('测试时间 (s)', fontsize=6)
-    ax.set_ylabel('时间误差 (ns)', fontsize=6)
+    # 设置标签
+    ax.set_xlabel('观察间隔（s）', fontsize=6)
+    ax.set_ylabel('ADEV (s)', fontsize=6)
 
     # 去掉网格线（二维插图去掉网格线）
     ax.grid(False)
 
-    # 设置坐标轴范围和刻度
-    ax.set_xlim(0, 3600)  # x轴：0-3600
-    margin = (data_max - data_min) * 0.1  # 10%边距
-    ax.set_ylim(data_min - margin, data_max + margin)
+    # 设置坐标轴范围 - 参考pic2.py的范围设置
+    ax.set_xlim(min(valid_taus) * 0.8, max(valid_taus) * 1.2)
 
-    # 设置x轴刻度为1000、2000、3000、3600
-    ax.set_xticks([0, 1000, 2000, 3000, 3600])
+    # Y轴范围设置 - 根据计算结果灵活调整
+    min_adev = np.min(valid_adevs)
+    max_adev = np.max(valid_adevs)
+    ax.set_ylim(min_adev * 0.1, max_adev * 10)  # 在对数坐标下扩大范围
 
-    # 添加统计信息标记线
-    # 最大值标记线
-    ax.axhline(y=data_max, color='red', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_max, f'最大值: {data_max:.0f} ns', fontsize=5, color='red',
-            verticalalignment='bottom')
+    # 设置x轴和y轴直接显示10的幂次格式
+    from matplotlib.ticker import FuncFormatter, LogLocator
 
-    # 最小值标记线
-    ax.axhline(y=data_min, color='blue', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_min, f'最小值: {data_min:.0f} ns', fontsize=5, color='blue',
-            verticalalignment='top')
+    # 自定义格式化函数，直接显示10的幂次
+    def power_10_formatter(x, pos):
+        if x <= 0:
+            return ""
+        # 计算幂次
+        power = np.log10(x)
+        # 如果是整数幂次，显示为10^power格式
+        if abs(power - round(power)) < 0.1:  # 允许小的浮点误差
+            power_int = int(round(power))
+            return f"10$^{{{power_int}}}$"
+        else:
+            return ""
 
-    # 设置图例 - 显示"测试数据"，带0.5磅细线边框
+    # Y轴设置 - 直接显示10的幂次
+    ax.yaxis.set_major_formatter(FuncFormatter(power_10_formatter))
+    ax.yaxis.set_major_locator(LogLocator(base=10.0, numticks=8))  # 对数刻度
+
+    # X轴设置 - 直接显示10的幂次
+    ax.xaxis.set_major_formatter(FuncFormatter(power_10_formatter))
+    ax.xaxis.set_major_locator(LogLocator(base=10.0, numticks=8))  # 对数刻度
+
+    # 设置图例 - 显示"ADEV"，带0.5磅细线边框
     legend = ax.legend(loc='upper right', fontsize=6,
                       frameon=True, fancybox=False, shadow=False)
-    # 设置图例边框为0.5磅细线（0.5磅 = 0.176mm ≈ 0.18像素）
+    # 设置图例边框为0.5磅细线
     frame = legend.get_frame()
     frame.set_linewidth(0.5)
     frame.set_edgecolor('black')
     frame.set_facecolor('white')
 
-    # 设置坐标轴刻度密度，确保字体与线条不重叠
+    # 设置坐标轴刻度密度
     ax.tick_params(axis='both', which='major', labelsize=6, width=0.3, length=2)
 
-    # 调整布局 - 紧凑、匀称，为统计信息标签留出空间
+    # 调整布局 - 紧凑、匀称
     plt.subplots_adjust(left=0.2, right=0.95, top=0.95, bottom=0.15)
 
     # 保存图片
     output_dir = '../pic/pic6'
     os.makedirs(output_dir, exist_ok=True)
 
-    base_filename = 'research_current_offset_pic6'
+    base_filename = 'allan_deviation_pic6'
 
     # 保存为PNG格式（高分辨率，彩图）
     png_path = os.path.join(output_dir, f'{base_filename}.png')
@@ -195,7 +317,7 @@ def create_research_plot(data):
     plt.savefig(tif_path, dpi=300, bbox_inches='tight',
                 facecolor='white', edgecolor='none', format='tiff')
 
-    print(f"\n图表已保存（符合学术论文标准）:")
+    print(f"\nADEV图表已保存（符合学术论文标准）:")
     print(f"PNG格式: {png_path}")
     print(f"EPS格式: {eps_path}")
     print(f"PDF格式: {pdf_path}")
@@ -249,25 +371,56 @@ def main():
     """
     主函数
     """
-    print("科研论文风格绘图程序")
+    print("艾伦方差分析绘图程序")
     print("=" * 50)
 
-    # 读取CSV数据
-    print("\n=== 读取数据 ===")
-    data = read_csv_data()
+    # 读取源数据
+    print("\n=== 读取时间误差数据 ===")
+    source_data = read_source_data()
 
-    if not data:
-        print("程序终止：无法读取数据")
+    if not source_data:
+        print("程序终止：无法读取时间误差数据")
         return
 
-    # 分析数据分布
-    analyze_data_distribution(data)
+    print(f"成功读取 {len(source_data)} 个时间误差数据点")
 
-    # 创建绘图
-    print("\n=== 创建科研论文风格图表 ===")
-    create_research_plot(data)
+    # 计算艾伦方差
+    print("\n=== 计算艾伦方差 ===")
+    # 生成tau值（观察间隔）- 参考pic2.py的设置
+    # 使用固定的观察间隔：1、2、4、8、16...到1024
+    taus = []
+    tau = 1
+    while tau <= 1024 and tau <= len(source_data) // 2:
+        taus.append(tau)
+        tau *= 2
+
+    print(f"计算 {len(taus)} 个tau点的艾伦方差")
+    print(f"tau序列: {taus}")
+
+    # 计算艾伦方差
+    allan_variances = calculate_allan_variance(source_data, taus)
+
+    # 保存艾伦方差数据到CSV
+    print("\n=== 保存艾伦方差数据 ===")
+    save_allan_variance_to_csv(taus, allan_variances)
+
+    # 读取艾伦方差数据并绘图
+    print("\n=== 读取ADEV数据 ===")
+    taus_from_csv, adevs = read_adev_data()
+
+    if not taus_from_csv or not adevs:
+        print("程序终止：无法读取ADEV数据")
+        return
+
+    # 创建ADEV绘图
+    print("\n=== 创建ADEV图表 ===")
+    create_adev_plot(taus_from_csv, adevs)
 
     print("\n程序执行完成！")
+    print("=" * 50)
+    print("生成的文件:")
+    print("- ADEV.csv: 艾伦方差和艾伦偏差数据")
+    print("- allan_deviation_pic6.*: ADEV图表（PNG/EPS/PDF/TIF格式）")
 
 if __name__ == "__main__":
     main()

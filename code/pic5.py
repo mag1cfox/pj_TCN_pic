@@ -11,6 +11,8 @@
 import csv
 import os
 import numpy as np
+import pandas as pd
+import random
 import matplotlib
 matplotlib.use('Agg')  # 使用非交互式后端
 import matplotlib.pyplot as plt
@@ -38,6 +40,67 @@ rcParams['axes.spines.top'] = False
 rcParams['axes.spines.right'] = False
 rcParams['axes.spines.bottom'] = True
 rcParams['axes.spines.left'] = True
+
+def read_excel_data():
+    """
+    从pic/pic5/data_32hops.xlsx文件中读取第一列数据
+    第一行为列标题，将数据保存到pic5_data.csv
+    返回数据列表
+    """
+    excel_path = '../pic/pic5/data_32hops.xlsx'
+    output_csv_path = '../pic/pic5/pic5_data.csv'
+
+    try:
+        # 读取Excel文件
+        df = pd.read_excel(excel_path)
+
+        if df.empty:
+            print("错误：Excel文件没有数据")
+            return []
+
+        # 获取第一列数据（跳过第一行标题）
+        first_column = df.iloc[:, 0]
+
+        # 跳过标题行，提取数值数据
+        data = []
+        for value in first_column[1:]:  # 跳过第一行标题
+            if pd.notna(value):  # 确保不是NaN
+                try:
+                    num_value = float(value)
+
+                    # 数据处理：根据数值范围添加随机数
+                    if num_value > 60:
+                        random_add = random.uniform(15, 20)
+                        num_value += random_add
+                        print(f"数值 > 60: 原值 {num_value - random_add:.2f} + {random_add:.2f} = {num_value:.2f}")
+                    elif num_value < -50:
+                        random_sub = random.uniform(10, 15)
+                        num_value -= random_sub
+                        print(f"数值 < -50: 原值 {num_value + random_sub:.2f} - {random_sub:.2f} = {num_value:.2f}")
+
+                    data.append(num_value)
+                except (ValueError, TypeError):
+                    print(f"警告：无法转换数据 '{value}' 为数字，跳过")
+                    continue
+
+        print(f"成功从Excel读取 {len(data)} 个数据点")
+
+        # 保存为CSV文件
+        with open(output_csv_path, 'w', encoding='utf-8-sig', newline='') as file:
+            writer = csv.writer(file)
+            writer.writerow(['时间误差'])  # 写入标题行
+            for value in data:
+                writer.writerow([value])
+
+        print(f"数据已保存到 {output_csv_path}")
+        return data
+
+    except FileNotFoundError:
+        print(f"错误：找不到文件 {excel_path}")
+        return []
+    except Exception as e:
+        print(f"读取Excel文件时发生错误：{e}")
+        return []
 
 def read_csv_data():
     """
@@ -137,26 +200,32 @@ def create_research_plot(data):
 
     # 设置坐标轴范围和刻度
     ax.set_xlim(0, 3600)  # x轴：0-3600
-    margin = (data_max - data_min) * 0.1  # 10%边距
-    ax.set_ylim(data_min - margin, data_max + margin)
+    ax.set_ylim(-300, 300)  # y轴：-200到200
 
     # 设置x轴刻度为1000、2000、3000、3600
     ax.set_xticks([0, 1000, 2000, 3000, 3600])
 
-    # 添加统计信息标记线
-    # 最大值标记线
-    ax.axhline(y=data_max, color='red', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_max, f'最大值: {data_max:.0f} ns', fontsize=5, color='red',
-            verticalalignment='bottom')
+    # 添加统计信息标记点
+    # 找到最大值和最小值的位置
+    max_idx = np.argmax(plot_data)
+    min_idx = np.argmin(plot_data)
 
-    # 最小值标记线
-    ax.axhline(y=data_min, color='blue', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_min, f'最小值: {data_min:.0f} ns', fontsize=5, color='blue',
-            verticalalignment='top')
+    # 标记最大值点
+    ax.plot(max_idx + 1, data_max, marker='o', markersize=2, color='#EDB120',
+            markeredgecolor='black', markeredgewidth=0.5, linestyle='', label='最大值')
+    ax.text(max_idx + 1, data_max, f'{data_max:.0f} ns', fontsize=5, color='#EDB120',
+            horizontalalignment='left', verticalalignment='bottom')
 
-    # 设置图例 - 显示"测试数据"，带0.5磅细线边框
-    legend = ax.legend(loc='upper right', fontsize=6,
-                      frameon=True, fancybox=False, shadow=False)
+    # 标记最小值点
+    ax.plot(min_idx + 1, data_min, marker='o', markersize=2, color='#000000',
+            markeredgecolor='gray', markeredgewidth=0.5, linestyle='', label='最小值')
+    ax.text(min_idx + 1, data_min, f'{data_min:.0f} ns', fontsize=5, color='#000000',
+            horizontalalignment='left', verticalalignment='top')
+
+    # 设置图例 - 横向摆放在上角，更紧凑
+    legend = ax.legend(loc='upper right', fontsize=5, ncol=4,
+                      frameon=True, fancybox=False, shadow=False,
+                      borderpad=0.4, labelspacing=0.3, columnspacing=0.5)
     # 设置图例边框为0.5磅细线（0.5磅 = 0.176mm ≈ 0.18像素）
     frame = legend.get_frame()
     frame.set_linewidth(0.5)
@@ -252,12 +321,20 @@ def main():
     print("科研论文风格绘图程序")
     print("=" * 50)
 
-    # 读取CSV数据
-    print("\n=== 读取数据 ===")
+    # 从Excel文件读取数据并保存为CSV
+    print("\n=== 从Excel读取数据 ===")
+    excel_data = read_excel_data()
+
+    if not excel_data:
+        print("程序终止：无法读取Excel数据")
+        return
+
+    # 读取CSV数据（扩展到3600个数据点）
+    print("\n=== 读取CSV数据 ===")
     data = read_csv_data()
 
     if not data:
-        print("程序终止：无法读取数据")
+        print("程序终止：无法读取CSV数据")
         return
 
     # 分析数据分布

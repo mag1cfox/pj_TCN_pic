@@ -39,9 +39,77 @@ rcParams['axes.spines.right'] = False
 rcParams['axes.spines.bottom'] = True
 rcParams['axes.spines.left'] = True
 
+def extract_data_from_1024():
+    """
+    从1024-delay.csv文件中提取数据并保存为pic3_data.csv
+    提取第二列数据，保留小数点后2位，第一列为数据名"delay_us"
+    """
+    source_path = '../pic/pic3/1024-delay.csv'
+    output_path = '../pic/pic3/pic3_data.csv'
+
+    try:
+        # 读取原始数据，尝试多种编码
+        import codecs
+        file_content = None
+        encodings = ['utf-8-sig', 'utf-8', 'gbk', 'gb2312', 'latin-1']
+
+        for encoding in encodings:
+            try:
+                with open(source_path, 'r', encoding=encoding) as file:
+                    file_content = file.read()
+                print(f"成功使用 {encoding} 编码读取文件")
+                break
+            except UnicodeDecodeError:
+                continue
+
+        if file_content is None:
+            print("错误：无法读取文件，尝试了多种编码方式")
+            return False
+
+        # 解析CSV内容
+        lines = file_content.strip().split('\n')
+        rows = [line.split(',') for line in lines]
+
+        if len(rows) <= 1:
+            print("错误：原始CSV文件没有数据行")
+            return False
+
+        # 提取第二列数据（跳过标题行）
+        delay_data = []
+        for row in rows[1:]:
+            if row and len(row) >= 2 and row[1].strip():
+                try:
+                    # 提取第二列的数值数据（已经是微秒单位）
+                    value = float(row[1])
+                    delay_data.append(value)
+                except ValueError:
+                    print(f"警告：无法转换数据 '{row[1]}' 为数字，跳过")
+                    continue
+
+        print(f"成功提取 {len(delay_data)} 个数据点")
+
+        # 保存为新的CSV文件
+        with open(output_path, 'w', encoding='utf-8-sig', newline='') as file:
+            writer = csv.writer(file)
+            # 写入标题行
+            writer.writerow(['序号', 'delay_us'])
+            # 写入数据行，第一列是序号，第二列是delay_us（保留小数点后2位）
+            for i, delay in enumerate(delay_data, 1):
+                writer.writerow([i, round(delay, 2)])
+
+        print(f"数据已保存到 {output_path}")
+        return True
+
+    except FileNotFoundError:
+        print(f"错误：找不到文件 {source_path}")
+        return False
+    except Exception as e:
+        print(f"提取数据时发生错误：{e}")
+        return False
+
 def read_csv_data():
     """
-    读取pic3_data.csv文件并扩展到3600个数据点
+    读取pic3_data.csv文件，直接使用原始数据，不进行扩展
     返回数据列表
     """
     csv_path = '../pic/pic3/pic3_data.csv'
@@ -55,32 +123,19 @@ def read_csv_data():
             print("错误：CSV文件没有数据行")
             return []
 
-        # 跳过标题行，提取数据
-        original_data = []
+        # 跳过标题行，提取数据（第二列delay_us列）
+        data = []
         for row in rows[1:]:
-            if row and row[0].strip():  # 确保不是空行
+            if row and len(row) >= 2 and row[1].strip():  # 确保有第二列且不为空
                 try:
-                    value = float(row[0])
-                    original_data.append(value)
+                    value = float(row[1])  # 第二列是delay_us数据
+                    data.append(value)
                 except ValueError:
-                    print(f"警告：无法转换数据 '{row[0]}' 为数字，跳过")
+                    print(f"警告：无法转换数据 '{row[1]}' 为数字，跳过")
                     continue
 
-        print(f"成功读取 {len(original_data)} 个原始数据点")
-
-        # 扩展数据到3600个数据点（通过重复现有数据）
-        target_length = 3600
-        extended_data = []
-
-        while len(extended_data) < target_length:
-            remaining = target_length - len(extended_data)
-            if remaining >= len(original_data):
-                extended_data.extend(original_data)
-            else:
-                extended_data.extend(original_data[:remaining])
-
-        print(f"扩展数据到 {len(extended_data)} 个数据点")
-        return extended_data
+        print(f"成功读取 {len(data)} 个数据点")
+        return data
 
     except FileNotFoundError:
         print(f"错误：找不到文件 {csv_path}")
@@ -98,11 +153,11 @@ def create_research_plot(data):
         print("没有数据可以绘图")
         return
 
-    # 限制前3600个数据点
-    plot_data = data[:3600]
-    x_values = list(range(1, len(plot_data) + 1))  # x轴：1-3600
+    # 直接使用所有数据
+    plot_data = data
+    x_values = list(range(1, len(plot_data) + 1))  # x轴：1到数据点数量
 
-    print(f"绘制前 {len(plot_data)} 个数据点")
+    print(f"绘制 {len(plot_data)} 个数据点")
 
     # 计算统计信息
     data_min = min(plot_data)
@@ -110,8 +165,8 @@ def create_research_plot(data):
     data_mean = np.mean(plot_data)
     data_std = np.std(plot_data)
 
-    print(f"数据范围: {data_min:.2f} 到 {data_max:.2f}")
-    print(f"平均值: {data_mean:.2f}")
+    print(f"数据范围: {data_min:.2f} 到 {data_max:.2f} μs")
+    print(f"平均值: {data_mean:.2f} μs")
 
     # 创建图形 - 控制宽度不超过8cm（约3.15英寸），使用紧凑布局
     fig_width_cm = 8  # 8cm宽度
@@ -130,32 +185,51 @@ def create_research_plot(data):
 
     # 设置标签（去掉标题，按要求图的题目置于图的下方）
     ax.set_xlabel('测试时间 (s)', fontsize=6)
-    ax.set_ylabel('时间误差 (ns)', fontsize=6)
+    ax.set_ylabel('时延(μs)', fontsize=6)
 
     # 去掉网格线（二维插图去掉网格线）
     ax.grid(False)
 
     # 设置坐标轴范围和刻度
-    ax.set_xlim(0, 3600)  # x轴：0-3600
-    margin = (data_max - data_min) * 0.1  # 10%边距
-    ax.set_ylim(data_min - margin, data_max + margin)
+    data_points = len(plot_data)
+    ax.set_xlim(0, data_points)  # x轴：0到数据点数量
+    ax.set_ylim(16.7, 17.1)  # y轴：16.6到17.1
 
-    # 设置x轴刻度为1000、2000、3000、3600
-    ax.set_xticks([0, 1000, 2000, 3000, 3600])
+    # 设置x轴刻度，根据数据点数量调整
+    if data_points == 3600:
+        ax.set_xticks([0, 1000, 2000, 3000, 3600])
+    else:
+        # 每1000个点设置一个刻度，最后一个刻度为数据点数量
+        interval = max(1000, data_points // 4)
+        ticks = list(range(0, data_points + 1, interval))
+        if ticks[-1] != data_points:
+            ticks.append(data_points)
+        ax.set_xticks(ticks)
 
-    # 添加统计信息标记线
-    # 最大值标记线
-    ax.axhline(y=data_max, color='red', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_max, f'最大值: {data_max:.0f} ns', fontsize=5, color='red',
-            verticalalignment='bottom')
+    # 添加统计信息标记点
+    # 找到最大值和最小值的位置
+    max_idx = np.argmax(plot_data)
+    min_idx = np.argmin(plot_data)
 
-    # 最小值标记线
-    ax.axhline(y=data_min, color='blue', linestyle='--', alpha=0.7, linewidth=0.6)
-    ax.text(50, data_min, f'最小值: {data_min:.0f} ns', fontsize=5, color='blue',
-            verticalalignment='top')
+    # 标记最大值点
+    ax.plot(max_idx + 1, data_max, marker='o', markersize=2, color='#EDB120',
+            markeredgecolor='black', markeredgewidth=0.5, linestyle='', label='最大值')
+    ax.text(max_idx + 1, data_max, f'{data_max:.2f} μs', fontsize=5, color='#EDB120',
+            horizontalalignment='left', verticalalignment='bottom')
 
-    # 设置图例 - 显示"测试数据"，带0.5磅细线边框
-    legend = ax.legend(loc='upper right', fontsize=6,
+    # 标记最小值点
+    ax.plot(min_idx + 1, data_min, marker='o', markersize=2, color='#000000',
+            markeredgecolor='gray', markeredgewidth=0.5, linestyle='', label='最小值')
+    ax.text(min_idx + 1, data_min, f'{data_min:.2f} μs', fontsize=5, color='#000000',
+            horizontalalignment='left', verticalalignment='top')
+
+    # 平均值标记线
+    ax.axhline(y=data_mean, color='#D95319', linestyle='--', alpha=0.7, linewidth=0.6, label='平均值')
+    ax.text(50, data_mean, f'平均值: {data_mean:.2f} μs', fontsize=5, color='#D95319',
+            verticalalignment='bottom' if data_mean > data_min else 'top')
+
+    # 设置图例 - 2行2列摆放，放在右上角
+    legend = ax.legend(loc='upper right', fontsize=6, ncol=2,
                       frameon=True, fancybox=False, shadow=False)
     # 设置图例边框为0.5磅细线（0.5磅 = 0.176mm ≈ 0.18像素）
     frame = legend.get_frame()
@@ -173,7 +247,7 @@ def create_research_plot(data):
     output_dir = '../pic/pic3'
     os.makedirs(output_dir, exist_ok=True)
 
-    base_filename = 'research_current_offset_pic3'
+    base_filename = 'research_current_delay_pic3'
 
     # 保存为PNG格式（高分辨率，彩图）
     png_path = os.path.join(output_dir, f'{base_filename}.png')
@@ -212,7 +286,7 @@ def analyze_data_distribution(data):
     if not data:
         return
 
-    plot_data = data[:3600]
+    plot_data = data  # 直接使用所有数据
 
     # 计算统计值
     data_min = min(plot_data)
@@ -232,16 +306,16 @@ def analyze_data_distribution(data):
 
     print("\n=== 数据分布分析 ===")
     print(f"数据点数量: {len(plot_data)}")
-    print(f"最小值: {data_min:.2f} NS")
-    print(f"最大值: {data_max:.2f} NS")
-    print(f"平均值: {data_mean:.2f} NS")
-    print(f"中位数: {data_median:.2f} NS")
-    print(f"标准差: {data_std:.2f} NS")
+    print(f"最小值: {data_min:.2f} μs")
+    print(f"最大值: {data_max:.2f} μs")
+    print(f"平均值: {data_mean:.2f} μs")
+    print(f"中位数: {data_median:.2f} μs")
+    print(f"标准差: {data_std:.2f} μs")
     print(f"方差: {data_var:.2f}")
-    print(f"第一四分位数 (Q1): {q1:.2f} NS")
-    print(f"第二四分位数 (Q2/中位数): {q2:.2f} NS")
-    print(f"第三四分位数 (Q3): {q3:.2f} NS")
-    print(f"四分位距 (IQR): {iqr:.2f} NS")
+    print(f"第一四分位数 (Q1): {q1:.2f} μs")
+    print(f"第二四分位数 (Q2/中位数): {q2:.2f} μs")
+    print(f"第三四分位数 (Q3): {q3:.2f} μs")
+    print(f"四分位距 (IQR): {iqr:.2f} μs")
     print(f"异常值数量: {len(outliers)}")
     print(f"异常值比例: {outlier_ratio:.2f}%")
 
@@ -251,6 +325,12 @@ def main():
     """
     print("科研论文风格绘图程序")
     print("=" * 50)
+
+    # 提取数据
+    print("\n=== 提取数据 ===")
+    if not extract_data_from_1024():
+        print("数据提取失败，程序终止")
+        return
 
     # 读取CSV数据
     print("\n=== 读取数据 ===")
