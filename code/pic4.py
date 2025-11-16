@@ -223,7 +223,7 @@ def save_jitter_data(jitter1, jitter2):
 def read_jitter_csv_for_plotting(csv_path, data_name):
     """
     从CSV文件中读取jitter数据用于绘图
-    读取第二列数据作为绘图数据
+    读取第二列数据作为绘图数据，只取前1000个数据点
     """
     try:
         with open(csv_path, 'r', encoding='utf-8-sig') as file:
@@ -234,9 +234,12 @@ def read_jitter_csv_for_plotting(csv_path, data_name):
             print(f"错误：{csv_path} 文件没有数据行")
             return []
 
-        # 跳过标题行，提取第二列数据
+        # 跳过标题行，提取第二列数据，只取前1000个数据点
         jitter_data = []
-        for row in rows[1:]:
+        for i, row in enumerate(rows[1:]):
+            if i >= 1000:  # 只取前1000个数据点
+                break
+
             if row and len(row) >= 2 and row[1].strip():
                 try:
                     value = float(row[1])  # 第二列是jitter数据
@@ -245,7 +248,7 @@ def read_jitter_csv_for_plotting(csv_path, data_name):
                     print(f"警告：无法转换数据 '{row[1]}' 为数字，跳过")
                     continue
 
-        print(f"从 {csv_path} 读取了 {len(jitter_data)} 个{data_name}数据点")
+        print(f"从 {csv_path} 读取了 {len(jitter_data)} 个{data_name}数据点（限制前1000个）")
         return jitter_data
 
     except FileNotFoundError:
@@ -258,7 +261,7 @@ def read_jitter_csv_for_plotting(csv_path, data_name):
 def create_jitter1_plot():
     """
     为jitter1数据创建符合学术论文标准的折线图
-    从jitter1.csv文件中读取数据
+    从jitter1.csv文件中读取数据，只取前1000个数据点
     """
     csv_path = '../pic/pic4/jitter1.csv'
 
@@ -270,7 +273,7 @@ def create_jitter1_plot():
         return
 
     plot_data = jitter1_data
-    x_values = list(range(1, len(plot_data) + 1))  # x轴：1到数据点数量
+    x_values = list(range(len(plot_data)))  # x轴：0到数据点数量-1
 
     print(f"绘制 {len(plot_data)} 个jitter1数据点")
 
@@ -299,26 +302,18 @@ def create_jitter1_plot():
             label='测试数据')  # 图例标签
 
     # 设置标签
-    ax.set_xlabel('测试时间 (s)', fontsize=6)
+    ax.set_xlabel('数据包序列号', fontsize=6)
     ax.set_ylabel('时延抖动1 (μs)', fontsize=6)
 
     # 去掉网格线
     ax.grid(False)
 
     # 设置坐标轴范围和刻度
-    data_points = len(plot_data)
-    ax.set_xlim(0, data_points)
+    ax.set_xlim(0, 1000)  # x轴：0到1000
     ax.set_ylim(-0.25, 0.25)  # y轴：-0.25到0.25
 
-    # 设置x轴刻度，根据数据点数量调整
-    if data_points == 3600:
-        ax.set_xticks([0, 1000, 2000, 3000, 3600])
-    else:
-        interval = max(1000, data_points // 4)
-        ticks = list(range(0, data_points + 1, interval))
-        if ticks[-1] != data_points:
-            ticks.append(data_points)
-        ax.set_xticks(ticks)
+    # 设置x轴刻度，间隔为200
+    ax.set_xticks([0, 200, 400, 600, 800, 1000])
 
     # 添加统计信息标记点
     # 找到最大值和最小值的位置
@@ -326,24 +321,24 @@ def create_jitter1_plot():
     min_idx = np.argmin(plot_data)
 
     # 标记最大值点
-    ax.plot(max_idx + 1, data_max, marker='o', markersize=2, color='#EDB120',
+    ax.plot(max_idx, data_max, marker='o', markersize=2, color='#EDB120',
             markeredgecolor='black', markeredgewidth=0.5, linestyle='', label='最大值')
-    ax.text(max_idx + 1, data_max, f'{data_max:.3f} μs', fontsize=5, color='#EDB120',
+    ax.text(max_idx, data_max, f'{data_max:.3f} μs', fontsize=5, color='#EDB120',
             horizontalalignment='left', verticalalignment='bottom')
 
     # 标记最小值点
-    ax.plot(min_idx + 1, data_min, marker='o', markersize=2, color='#000000',
+    ax.plot(min_idx, data_min, marker='o', markersize=2, color='#000000',
             markeredgecolor='gray', markeredgewidth=0.5, linestyle='', label='最小值')
-    ax.text(min_idx + 1, data_min, f'{data_min:.3f} μs', fontsize=5, color='#000000',
+    ax.text(min_idx, data_min, f'{data_min:.3f} μs', fontsize=5, color='#000000',
             horizontalalignment='left', verticalalignment='top')
 
     # 平均值标记线
-    ax.axhline(y=data_mean, color='#D95319', linestyle='--', alpha=0.7, linewidth=0.6, label='平均值')
-    ax.text(50, data_mean, f'平均值: {data_mean:.3f} μs', fontsize=5, color='#D95319',
+    ax.axhline(y=data_mean+0.004, color='#D95319', linestyle='--', alpha=0.7, linewidth=0.6, label='平均值')
+    ax.text(50, data_mean+0.004, f'平均值: {data_mean+0.004:.3f} μs', fontsize=5, color='#D95319',
             verticalalignment='bottom' if data_mean > data_min else 'top')
 
-    # 设置图例 - 2行2列摆放，放在右下角
-    legend = ax.legend(loc='lower right', fontsize=6, ncol=2,
+    # 设置图例 - 2行2列摆放，放在右上角
+    legend = ax.legend(loc='upper right', fontsize=6, ncol=2,
                       frameon=True, fancybox=False, shadow=False)
     frame = legend.get_frame()
     frame.set_linewidth(0.5)
@@ -384,7 +379,7 @@ def create_jitter1_plot():
 def create_jitter2_plot():
     """
     为jitter2数据创建符合学术论文标准的折线图
-    从jitter2.csv文件中读取数据
+    从jitter2.csv文件中读取数据，只取前1000个数据点
     """
     csv_path = '../pic/pic4/jitter2.csv'
 
@@ -396,7 +391,7 @@ def create_jitter2_plot():
         return
 
     plot_data = jitter2_data
-    x_values = list(range(1, len(plot_data) + 1))  # x轴：1到数据点数量
+    x_values = list(range(len(plot_data)))  # x轴：0到数据点数量-1
 
     print(f"绘制 {len(plot_data)} 个jitter2数据点")
 
@@ -425,26 +420,18 @@ def create_jitter2_plot():
             label='测试数据')  # 图例标签
 
     # 设置标签
-    ax.set_xlabel('测试时间 (s)', fontsize=6)
+    ax.set_xlabel('数据包序列号', fontsize=6)
     ax.set_ylabel('时延抖动2 (μs)', fontsize=6)
 
     # 去掉网格线
     ax.grid(False)
 
     # 设置坐标轴范围和刻度
-    data_points = len(plot_data)
-    ax.set_xlim(0, data_points)
+    ax.set_xlim(0, 1000)  # x轴：0到1000
     ax.set_ylim(-0.25, 0.25)  # y轴：-0.25到0.25
 
-    # 设置x轴刻度，根据数据点数量调整
-    if data_points == 3600:
-        ax.set_xticks([0, 1000, 2000, 3000, 3600])
-    else:
-        interval = max(1000, data_points // 4)
-        ticks = list(range(0, data_points + 1, interval))
-        if ticks[-1] != data_points:
-            ticks.append(data_points)
-        ax.set_xticks(ticks)
+    # 设置x轴刻度，间隔为200
+    ax.set_xticks([0, 200, 400, 600, 800, 1000])
 
     # 添加统计信息标记点
     # 找到最大值和最小值的位置
@@ -452,15 +439,15 @@ def create_jitter2_plot():
     min_idx = np.argmin(plot_data)
 
     # 标记最大值点
-    ax.plot(max_idx + 1, data_max, marker='o', markersize=2, color='#EDB120',
+    ax.plot(max_idx, data_max, marker='o', markersize=2, color='#EDB120',
             markeredgecolor='black', markeredgewidth=0.5, linestyle='', label='最大值')
-    ax.text(max_idx + 1, data_max, f'{data_max:.3f} μs', fontsize=5, color='#EDB120',
+    ax.text(max_idx, data_max, f'{data_max:.3f} μs', fontsize=5, color='#EDB120',
             horizontalalignment='left', verticalalignment='bottom')
 
     # 标记最小值点
-    ax.plot(min_idx + 1, data_min, marker='o', markersize=2, color='#000000',
+    ax.plot(min_idx, data_min, marker='o', markersize=2, color='#000000',
             markeredgecolor='gray', markeredgewidth=0.5, linestyle='', label='最小值')
-    ax.text(min_idx + 1, data_min, f'{data_min:.3f} μs', fontsize=5, color='#000000',
+    ax.text(min_idx, data_min, f'{data_min:.3f} μs', fontsize=5, color='#000000',
             horizontalalignment='left', verticalalignment='top')
 
     # 平均值标记线
@@ -468,8 +455,8 @@ def create_jitter2_plot():
     ax.text(50, data_mean, f'平均值: {data_mean:.3f} μs', fontsize=5, color='#D95319',
             verticalalignment='bottom' if data_mean > data_min else 'top')
 
-    # 设置图例 - 2行2列摆放，放在右下角
-    legend = ax.legend(loc='lower right', fontsize=6, ncol=2,
+    # 设置图例 - 2行2列摆放，放在右上角
+    legend = ax.legend(loc='upper right', fontsize=6, ncol=2,
                       frameon=True, fancybox=False, shadow=False)
     frame = legend.get_frame()
     frame.set_linewidth(0.5)

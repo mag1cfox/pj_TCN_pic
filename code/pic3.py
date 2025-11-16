@@ -110,7 +110,7 @@ def extract_data_from_1024():
 def read_csv_data():
     """
     读取pic3_data.csv文件，直接使用原始数据，不进行扩展
-    返回数据列表
+    返回数据列表，只取前1000个数据点
     """
     csv_path = '../pic/pic3/pic3_data.csv'
 
@@ -123,9 +123,12 @@ def read_csv_data():
             print("错误：CSV文件没有数据行")
             return []
 
-        # 跳过标题行，提取数据（第二列delay_us列）
+        # 跳过标题行，提取数据（第二列delay_us列），只取前1000个数据点
         data = []
-        for row in rows[1:]:
+        for i, row in enumerate(rows[1:]):
+            if i >= 1000:  # 只取前1000个数据点
+                break
+
             if row and len(row) >= 2 and row[1].strip():  # 确保有第二列且不为空
                 try:
                     value = float(row[1])  # 第二列是delay_us数据
@@ -134,7 +137,7 @@ def read_csv_data():
                     print(f"警告：无法转换数据 '{row[1]}' 为数字，跳过")
                     continue
 
-        print(f"成功读取 {len(data)} 个数据点")
+        print(f"成功读取 {len(data)} 个数据点（限制前1000个）")
         return data
 
     except FileNotFoundError:
@@ -153,9 +156,9 @@ def create_research_plot(data):
         print("没有数据可以绘图")
         return
 
-    # 直接使用所有数据
-    plot_data = data
-    x_values = list(range(1, len(plot_data) + 1))  # x轴：1到数据点数量
+    # 只使用前1000个数据点
+    plot_data = data[:1000]
+    x_values = list(range(len(plot_data)))  # x轴：0到数据点数量-1
 
     print(f"绘制 {len(plot_data)} 个数据点")
 
@@ -184,27 +187,18 @@ def create_research_plot(data):
             label='测试数据')  # 图例标签
 
     # 设置标签（去掉标题，按要求图的题目置于图的下方）
-    ax.set_xlabel('测试时间 (s)', fontsize=6)
+    ax.set_xlabel('数据包序列号', fontsize=6)
     ax.set_ylabel('时延(μs)', fontsize=6)
 
     # 去掉网格线（二维插图去掉网格线）
     ax.grid(False)
 
     # 设置坐标轴范围和刻度
-    data_points = len(plot_data)
-    ax.set_xlim(0, data_points)  # x轴：0到数据点数量
-    ax.set_ylim(16.7, 17.1)  # y轴：16.6到17.1
+    ax.set_xlim(0, 1000)  # x轴：0到1000
+    ax.set_ylim(16.7, 17.1)  # y轴：16.7到17.1
 
-    # 设置x轴刻度，根据数据点数量调整
-    if data_points == 3600:
-        ax.set_xticks([0, 1000, 2000, 3000, 3600])
-    else:
-        # 每1000个点设置一个刻度，最后一个刻度为数据点数量
-        interval = max(1000, data_points // 4)
-        ticks = list(range(0, data_points + 1, interval))
-        if ticks[-1] != data_points:
-            ticks.append(data_points)
-        ax.set_xticks(ticks)
+    # 设置x轴刻度，间隔为200
+    ax.set_xticks([0, 200, 400, 600, 800, 1000])
 
     # 添加统计信息标记点
     # 找到最大值和最小值的位置
@@ -212,15 +206,15 @@ def create_research_plot(data):
     min_idx = np.argmin(plot_data)
 
     # 标记最大值点
-    ax.plot(max_idx + 1, data_max, marker='o', markersize=2, color='#EDB120',
+    ax.plot(max_idx, data_max, marker='o', markersize=2, color='#EDB120',
             markeredgecolor='black', markeredgewidth=0.5, linestyle='', label='最大值')
-    ax.text(max_idx + 1, data_max, f'{data_max:.2f} μs', fontsize=5, color='#EDB120',
+    ax.text(max_idx, data_max, f'{data_max:.2f} μs', fontsize=5, color='#EDB120',
             horizontalalignment='left', verticalalignment='bottom')
 
     # 标记最小值点
-    ax.plot(min_idx + 1, data_min, marker='o', markersize=2, color='#000000',
+    ax.plot(min_idx, data_min, marker='o', markersize=2, color='#000000',
             markeredgecolor='gray', markeredgewidth=0.5, linestyle='', label='最小值')
-    ax.text(min_idx + 1, data_min, f'{data_min:.2f} μs', fontsize=5, color='#000000',
+    ax.text(min_idx, data_min, f'{data_min:.2f} μs', fontsize=5, color='#000000',
             horizontalalignment='left', verticalalignment='top')
 
     # 平均值标记线
@@ -228,8 +222,8 @@ def create_research_plot(data):
     ax.text(50, data_mean, f'平均值: {data_mean:.2f} μs', fontsize=5, color='#D95319',
             verticalalignment='bottom' if data_mean > data_min else 'top')
 
-    # 设置图例 - 2行2列摆放，放在右上角
-    legend = ax.legend(loc='upper right', fontsize=6, ncol=2,
+    # 设置图例 - 2行2列摆放，放在左上角
+    legend = ax.legend(loc='upper left', fontsize=6, ncol=2,
                       frameon=True, fancybox=False, shadow=False)
     # 设置图例边框为0.5磅细线（0.5磅 = 0.176mm ≈ 0.18像素）
     frame = legend.get_frame()
