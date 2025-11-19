@@ -178,7 +178,7 @@ def create_single_plot(test_data):
 
     # 设置标签
     ax.set_xlabel('数据包序列号', fontsize=6)
-    ax.set_ylabel('时间偏移 (μs)', fontsize=6)
+    ax.set_ylabel('时延 (μs)', fontsize=6)
 
     # 去掉网格线
     ax.grid(False)

@@ -21,8 +21,11 @@ plt.style.use('default')  # 使用默认样式
 rcParams['font.family'] = 'sans-serif'  # 中文使用宋体
 rcParams['font.sans-serif'] = ['SimSun', '宋体']  # 中文使用宋体
 rcParams['font.size'] = 6  # 6号字体
+rcParams['font.weight'] = 'bold'  # 全局字体加粗
 rcParams['axes.labelsize'] = 6
+rcParams['axes.labelweight'] = 'bold'  # 坐标轴标签加粗
 rcParams['axes.titlesize'] = 6
+rcParams['axes.titleweight'] = 'bold'  # 标题加粗
 rcParams['xtick.labelsize'] = 6
 rcParams['ytick.labelsize'] = 6
 rcParams['legend.fontsize'] = 6
@@ -171,7 +174,13 @@ def create_research_plot(data):
     frame.set_facecolor('white')
 
     # 设置坐标轴刻度密度，确保字体与线条不重叠
-    ax.tick_params(axis='both', which='major', labelsize=6, width=0.3, length=2)
+    ax.tick_params(axis='both', which='major', labelsize=6, width=0.3, length=2,
+                   labelcolor='black', colors='black')
+    # 确保刻度标签加粗
+    for tick in ax.get_xticklabels():
+        tick.set_fontweight('bold')
+    for tick in ax.get_yticklabels():
+        tick.set_fontweight('bold')
 
     # 调整布局 - 紧凑、匀称，为统计信息标签留出空间
     plt.subplots_adjust(left=0.2, right=0.95, top=0.95, bottom=0.15)
