@@ -1,0 +1,236 @@
+"""
+**************************************
+*  @Author  ：   mag1cfox
+*  @Time    ：   2025/01/26
+*  @Project :   data
+*  @Description :   科研论文风格绘图程序（从预处理数据读取）
+*  @FileName:   pic1_new.py
+**************************************
+"""
+
+import csv
+import os
+import numpy as np
+import matplotlib
+matplotlib.use('Agg')  # 使用非交互式后端
+import matplotlib.pyplot as plt
+from matplotlib import rcParams
+
+# 设置科研论文风格的字体和参数（按照pic.txt要求）
+plt.style.use('default')  # 使用默认样式
+rcParams['font.family'] = 'sans-serif'  # 中文使用宋体
+rcParams['font.sans-serif'] = ['SimSun', '宋体']  # 中文使用宋体
+rcParams['font.size'] = 6  # 6号字体
+rcParams['font.weight'] = 'bold'  # 全局字体加粗
+rcParams['axes.labelsize'] = 6
+rcParams['axes.labelweight'] = 'bold'  # 坐标轴标签加粗
+rcParams['axes.titlesize'] = 6
+rcParams['axes.titleweight'] = 'bold'  # 标题加粗
+rcParams['xtick.labelsize'] = 6
+rcParams['ytick.labelsize'] = 6
+rcParams['legend.fontsize'] = 6
+rcParams['figure.titlesize'] = 6
+rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
+rcParams['axes.grid'] = False  # 二维插图去掉网格线
+rcParams['lines.linewidth'] = 0.8  # 线条约为0.2mm（在300dpi下）
+rcParams['axes.linewidth'] = 0.3  # 坐标轴线条约0.1mm
+rcParams['xtick.major.width'] = 0.3
+rcParams['ytick.major.width'] = 0.3
+rcParams['grid.linewidth'] = 0.6  # 坐标内线条约0.2mm
+rcParams['axes.spines.top'] = False
+rcParams['axes.spines.right'] = False
+rcParams['axes.spines.bottom'] = True
+rcParams['axes.spines.left'] = True
+
+def read_preprocessed_data():
+    """
+    读取pic1_new文件夹中的预处理数据
+    返回数据列表
+    """
+    csv_path = '../pic/pic1_new/pic1_data.csv'
+
+    try:
+        with open(csv_path, 'r', encoding='utf-8-sig') as file:
+            reader = csv.reader(file)
+            rows = list(reader)
+
+        if len(rows) <= 1:
+            print("错误：CSV文件没有数据行")
+            return []
+
+        # 跳过标题行，提取第二列数据（Current_Offset_NS）
+        plot_data = []
+        for row in rows[1:]:
+            if row and len(row) >= 2 and row[1].strip():
+                try:
+                    value = float(row[1])
+                    plot_data.append(value)
+                except ValueError:
+                    print(f"警告：无法转换数据 '{row[1]}' 为数字，跳过")
+                    continue
+
+        print(f"成功读取 {len(plot_data)} 个数据点")
+        return plot_data
+
+    except FileNotFoundError:
+        print(f"错误：找不到文件 {csv_path}")
+        print("请先运行 pic1_preprocess.py 生成预处理数据")
+        return []
+    except Exception as e:
+        print(f"读取文件时发生错误：{e}")
+        return []
+
+def create_research_plot(data):
+    """
+    创建符合学术论文标准的折线图
+    按照pic.txt要求：紧凑、匀称、6号字体、无网格线
+    """
+    if not data:
+        print("没有数据可以绘图")
+        return
+
+    plot_data = data[:3600]  # 使用前3600个数据点
+    x_values = list(range(1, len(plot_data) + 1))  # x轴：1-3600
+
+    print(f"绘制前 {len(plot_data)} 个数据点")
+
+    # 计算统计信息
+    data_min = min(plot_data)
+    data_max = max(plot_data)
+    data_mean = np.mean(plot_data)
+    data_std = np.std(plot_data)
+
+    print(f"数据范围: {data_min:.2f} 到 {data_max:.2f} NS")
+    print(f"平均值: {data_mean:.2f} NS")
+
+    # 创建图形 - 控制宽度不超过8cm（约3.15英寸），使用紧凑布局
+    fig_width_cm = 8  # 8cm宽度
+    fig_width_in = fig_width_cm / 2.54  # 转换为英寸
+    fig_height_in = fig_width_in * 0.6  # 高度按比例调整
+
+    fig, ax = plt.subplots(1, 1, figsize=(fig_width_in, fig_height_in))
+
+    # 绘制折线图 - 使用指定的颜色
+    ax.plot(x_values, plot_data,
+            color='#0293D9',  # 新的蓝色
+            linewidth=0.8,  # 约0.2mm
+            solid_capstyle='round',
+            solid_joinstyle='round',
+            label='测试数据')  # 图例标签
+
+    # 设置标签（去掉标题，按要求图的题目置于图的下方）
+    ax.set_xlabel('测试时间 (s)', fontsize=6)
+    ax.set_ylabel('时间误差 (ns)', fontsize=6)
+
+    # 去掉网格线（二维插图去掉网格线）
+    ax.grid(False)
+
+    # 设置坐标轴范围和刻度
+    ax.set_xlim(0, 3600)  # x轴：0-3600
+    ax.set_ylim(-90, 90)  # y轴：-90到90
+
+    # 设置x轴刻度为1000、2000、3000、3600
+    ax.set_xticks([0, 1000, 2000, 3000, 3600])
+
+    # 添加统计信息标记点
+    # 找到最大值和最小值的位置
+    max_idx = np.argmax(plot_data)
+    min_idx = np.argmin(plot_data)
+
+    # 标记最大值点
+    ax.plot(max_idx + 1, data_max, marker='o', markersize=2, color='#EDB120',
+            markeredgecolor='black', markeredgewidth=0.5, linestyle='', label='最大值')
+    ax.text(max_idx + 1, data_max, f'{data_max:.0f} ns', fontsize=5, color='#EDB120',
+            horizontalalignment='left', verticalalignment='bottom')
+
+    # 标记最小值点
+    ax.plot(min_idx + 1, data_min, marker='o', markersize=2, color='#000000',
+            markeredgecolor='gray', markeredgewidth=0.5, linestyle='', label='最小值')
+    ax.text(min_idx + 1, data_min, f'{data_min:.0f} ns', fontsize=5, color='#000000',
+            horizontalalignment='left', verticalalignment='top')
+
+
+    # 设置图例 - 横向摆放在右下角，更紧凑
+    legend = ax.legend(loc='lower right', fontsize=5, ncol=4,
+                      frameon=True, fancybox=False, shadow=False,
+                      borderpad=0.4, labelspacing=0.3, columnspacing=0.5)
+    # 设置图例边框为0.5磅细线（0.5磅 = 0.176mm ≈ 0.18像素）
+    frame = legend.get_frame()
+    frame.set_linewidth(0.5)
+    frame.set_edgecolor('black')
+    frame.set_facecolor('white')
+
+    # 设置坐标轴刻度密度，确保字体与线条不重叠
+    ax.tick_params(axis='both', which='major', labelsize=6, width=0.3, length=2,
+                   labelcolor='black', colors='black')
+    # 确保刻度标签加粗
+    for tick in ax.get_xticklabels():
+        tick.set_fontweight('bold')
+    for tick in ax.get_yticklabels():
+        tick.set_fontweight('bold')
+
+    # 调整布局 - 紧凑、匀称，为统计信息标签留出空间
+    plt.subplots_adjust(left=0.2, right=0.95, top=0.95, bottom=0.15)
+
+    # 保存图片到 pic1_new 文件夹
+    output_dir = '../pic/pic1_new'
+    os.makedirs(output_dir, exist_ok=True)
+
+    base_filename = 'research_current_offset_pic1_new'
+
+    # 保存为PNG格式（高分辨率，彩图）
+    png_path = os.path.join(output_dir, f'{base_filename}.png')
+    plt.savefig(png_path, dpi=300, bbox_inches='tight',
+                facecolor='white', edgecolor='none', format='png')
+
+    # 保存为EPS格式（矢量图，适合学术出版）
+    eps_path = os.path.join(output_dir, f'{base_filename}.eps')
+    plt.savefig(eps_path, bbox_inches='tight',
+                facecolor='white', edgecolor='none', format='eps')
+
+    # 保存为PDF格式（矢量图，适合学术论文）
+    pdf_path = os.path.join(output_dir, f'{base_filename}.pdf')
+    plt.savefig(pdf_path, bbox_inches='tight',
+                facecolor='white', edgecolor='none', format='pdf')
+
+    # 保存为TIF格式（高分辨率，彩图）
+    tif_path = os.path.join(output_dir, f'{base_filename}.tif')
+    plt.savefig(tif_path, dpi=300, bbox_inches='tight',
+                facecolor='white', edgecolor='none', format='tiff')
+
+    print(f"\n图表已保存（符合学术论文标准）:")
+    print(f"PNG格式: {png_path}")
+    print(f"EPS格式: {eps_path}")
+    print(f"PDF格式: {pdf_path}")
+    print(f"TIF格式: {tif_path}")
+    print(f"图片宽度: {fig_width_cm}cm (符合≤8cm要求)")
+
+    # 关闭图表，释放内存
+    plt.close()
+
+def main():
+    """
+    主函数
+    """
+    print("科研论文风格绘图程序（从预处理数据读取）")
+    print("=" * 60)
+
+    # 读取预处理数据
+    print("\n=== 读取预处理数据 ===")
+    data = read_preprocessed_data()
+
+    if not data:
+        print("程序终止：无法读取数据")
+        print("请先运行 pic1_preprocess.py 进行数据预处理")
+        return
+
+    # 创建绘图
+    print("\n=== 创建科研论文风格图表 ===")
+    create_research_plot(data)
+
+    print("\n" + "=" * 60)
+    print("[OK] 程序执行完成！")
+    print("=" * 60)
+
+if __name__ == "__main__":
+    main()
